@@ -1,10 +1,10 @@
 # Aurea — Meditación
 
-MVP de una app de bienestar para hackathon: meditación con temporizador,
-respiración guiada (4-7-8, caja, calma simple) y mantras para la abundancia,
-la calma y el sueño. Diseño propio minimalista en tonos crema y dorado, con
-look & feel de app nativa (bottom nav, frame de dispositivo en desktop,
-fullscreen en mobile).
+MVP de una app de bienestar: respiración guiada (4-7-8, caja, calma simple) 
+y mantras para la abundancia, la calma y el sueño. 
+Diseño propio minimalista en tonos crema y dorado,
+con look & feel de app nativa (bottom nav, 
+frame de dispositivo en desktop, fullscreen en mobile).
 
 ## Stack
 
@@ -16,41 +16,6 @@ fullscreen en mobile).
   `localStorage` (sesiones, minutos meditados, ciclos de respiración,
   mantras favoritos).
 
-## Correr en local
-
-```bash
-npm install
-npm run dev
-```
-
-Abrí [http://localhost:3000](http://localhost:3000).
-
-## Deploy a Vercel
-
-**Opción A — con GitHub (recomendada para la demo):**
-
-1. Creá un repo nuevo en GitHub y subí este proyecto:
-   ```bash
-   git init
-   git add .
-   git commit -m "Aurea MVP"
-   git branch -M main
-   git remote add origin <URL-de-tu-repo>
-   git push -u origin main
-   ```
-2. Entrá a [vercel.com](https://vercel.com) → **Add New → Project** → importá
-   el repo. Vercel detecta Next.js automáticamente, no hace falta tocar nada.
-   Build command: `next build` (default). Output: automático.
-3. Deploy. Listo, te da una URL pública para mostrar en la hackathon.
-
-**Opción B — desde la terminal, sin GitHub:**
-
-```bash
-npm i -g vercel
-vercel
-```
-
-Seguí el wizard (login, nombre del proyecto, confirmar defaults de Next.js).
 
 ## Estructura
 

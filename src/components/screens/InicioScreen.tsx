@@ -35,15 +35,9 @@ const shortcuts: {
   Icon: typeof IconTimerRing;
 }[] = [
   {
-    id: "meditar",
-    title: "Meditar",
-    copy: "Elegí un tiempo y soltá.",
-    Icon: IconTimerRing,
-  },
-  {
     id: "respirar",
     title: "Respirar",
-    copy: "4-7-8, caja o calma simple.",
+    copy: "3 versiones: para calmar la ansiedad, para dormir o para concentrarte.",
     Icon: IconBreath,
   },
   {
@@ -52,6 +46,12 @@ const shortcuts: {
     copy: "Abundancia, calma y sueño.",
     Icon: IconLeaf,
   },
+  {
+    id: "meditar",
+    title: "Meditar",
+    copy: "Encontra un espacio y elegí un tiempo.",
+    Icon: IconTimerRing,
+  },  
 ];
 
 export function InicioScreen({

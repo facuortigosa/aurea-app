@@ -140,7 +140,7 @@ export function MeditarScreen({
                 {mm}:{ss}
               </span>
               <span className="mt-1 font-sans text-[12px] uppercase tracking-wide text-ink-soft">
-                {phase === "paused" ? "en pausa" : "respirá y soltá"}
+                {phase === "paused" ? "en pausa" : "feature."}
               </span>
             </div>
           )}

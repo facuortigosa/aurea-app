@@ -85,14 +85,18 @@ function GuidedSession({
   onCycleComplete: (cycles: number) => void;
 }) {
   const [running, setRunning] = useState(false);
-  const [phaseIdx, setPhaseIdx] = useState(0);
-  const [secondsLeft, setSecondsLeft] = useState(technique.phases[0].seconds);
-  const [cycle, setCycle] = useState(1);
+  // Bundled into one object and updated atomically so a phase transition
+  // can never leave phaseIdx/secondsLeft/cycle out of sync with each other.
+  const [session, setSession] = useState({
+    phaseIdx: 0,
+    secondsLeft: technique.phases[0].seconds,
+    cycle: 1,
+  });
   const [done, setDone] = useState(false);
   const [scale, setScale] = useState(1);
   const reportedRef = useRef(false);
 
-  const phase = technique.phases[phaseIdx];
+  const phase = technique.phases[session.phaseIdx];
 
   useEffect(() => {
     // Intentional: the breathing circle's target scale is driven by the
@@ -103,30 +107,55 @@ function GuidedSession({
     setScale((prev) => scaleFor(phase.label, prev));
   }, [phase.label]);
 
+  // Ticks the clock once a second. Deps are only [running, done] — NOT
+  // phaseIdx/cycle — so this interval is created once per run and never
+  // torn down and rebuilt mid-phase (that rebuild-per-phase was the bug:
+  // in dev, Strict Mode's double-invoke could race two intervals against
+  // each other and skip a phase index out of bounds).
   useEffect(() => {
     if (!running || done) return;
     const id = setInterval(() => {
-      setSecondsLeft((s) => {
-        if (s > 1) return s - 1;
-
-        const isLastPhase = phaseIdx === technique.phases.length - 1;
-        if (isLastPhase) {
-          if (cycle >= technique.defaultCycles) {
-            setDone(true);
-            setRunning(false);
-            return 0;
-          }
-          setCycle((c) => c + 1);
-          setPhaseIdx(0);
-          return technique.phases[0].seconds;
-        }
-        setPhaseIdx((p) => p + 1);
-        return technique.phases[phaseIdx + 1].seconds;
-      });
+      setSession((prev) =>
+        prev.secondsLeft > 0
+          ? { ...prev, secondsLeft: prev.secondsLeft - 1 }
+          : prev,
+      );
     }, 1000);
     return () => clearInterval(id);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [running, done, phaseIdx, cycle]);
+  }, [running, done]);
+
+  // Reacts once secondsLeft reaches 0: advances to the next phase, the
+  // next cycle, or finishes. Driven by state (not the timer), so it can
+  // only ever fire one transition per tick.
+  useEffect(() => {
+    if (!running || done || session.secondsLeft > 0) return;
+
+    const isLastPhase = session.phaseIdx === technique.phases.length - 1;
+
+    /* eslint-disable react-hooks/set-state-in-effect --
+       Intentional: this effect's whole job is to react to secondsLeft
+       hitting 0 and advance the guided session — there's no external
+       system to subscribe to instead. */
+    if (isLastPhase && session.cycle >= technique.defaultCycles) {
+      setDone(true);
+      setRunning(false);
+      return;
+    }
+    if (isLastPhase) {
+      setSession({
+        phaseIdx: 0,
+        cycle: session.cycle + 1,
+        secondsLeft: technique.phases[0].seconds,
+      });
+    } else {
+      setSession({
+        phaseIdx: session.phaseIdx + 1,
+        cycle: session.cycle,
+        secondsLeft: technique.phases[session.phaseIdx + 1].seconds,
+      });
+    }
+    /* eslint-enable react-hooks/set-state-in-effect */
+  }, [session, running, done, technique]);
 
   useEffect(() => {
     if (done && !reportedRef.current) {
@@ -144,9 +173,11 @@ function GuidedSession({
   function restart() {
     setDone(false);
     setRunning(false);
-    setPhaseIdx(0);
-    setCycle(1);
-    setSecondsLeft(technique.phases[0].seconds);
+    setSession({
+      phaseIdx: 0,
+      cycle: 1,
+      secondsLeft: technique.phases[0].seconds,
+    });
     setScale(1);
     reportedRef.current = false;
   }
@@ -188,7 +219,7 @@ function GuidedSession({
                 {phase.label}
               </span>
               <span className="mt-1 font-display text-4xl tabular-nums text-gold-deep">
-                {secondsLeft}
+                {session.secondsLeft}
               </span>
             </div>
           )}
@@ -196,7 +227,7 @@ function GuidedSession({
 
         {!done && (
           <p className="mt-6 font-sans text-[12px] uppercase tracking-wide text-ink-soft">
-            Ciclo {cycle} de {technique.defaultCycles}
+            Ciclo {session.cycle} de {technique.defaultCycles}
           </p>
         )}
       </div>

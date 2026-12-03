@@ -5,9 +5,9 @@ import type { TabId } from "./AureaApp";
 
 const items: { id: TabId; label: string; Icon: typeof IconHome }[] = [
   { id: "inicio", label: "Inicio", Icon: IconHome },
-  { id: "meditar", label: "Meditar", Icon: IconTimerRing },
   { id: "respirar", label: "Respirar", Icon: IconBreath },
   { id: "mantras", label: "Mantras", Icon: IconLeaf },
+  { id: "meditar", label: "Meditar", Icon: IconTimerRing },  
 ];
 
 export function BottomNav({
