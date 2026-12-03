@@ -5,6 +5,85 @@ import { motion } from "framer-motion";
 import { breathTechniques, type BreathTechnique } from "@/lib/content";
 import { IconChevronLeft, IconPause, IconPlay, IconSparkle } from "../icons";
 
+const DEFAULT_RATE = 1.01;
+const STORAGE_VOICE_KEY = "mantra_voice_uri";
+
+function pickPreferredVoice(
+  voices: SpeechSynthesisVoice[],
+): SpeechSynthesisVoice | null {
+  if (!voices.length) return null;
+
+  const esUsVoices = voices.filter((v) =>
+    v.lang.toLowerCase().startsWith("es-us"),
+  );
+  const allSpanishVoices = voices.filter((v) =>
+    v.lang.toLowerCase().startsWith("es"),
+  );
+
+  const femaleHints =
+    /female|woman|femenina|mujer|camila|sofia|valentina|lucia|martina|salome|paulina|monica|helena|elena|catalina|daniela|mia|isabella|victoria|laura/i;
+
+  const googleEsUs = esUsVoices.find(
+    (v) => /google/i.test(v.name) && (femaleHints.test(v.name) || true),
+  );
+  if (googleEsUs) return googleEsUs;
+
+  const esUsFemale = esUsVoices.find((v) => femaleHints.test(v.name));
+  if (esUsFemale) return esUsFemale;
+  if (esUsVoices[0]) return esUsVoices[0];
+
+  const anySpanishGoogleFemale = allSpanishVoices.find(
+    (v) => /google/i.test(v.name) || femaleHints.test(v.name),
+  );
+  if (anySpanishGoogleFemale) return anySpanishGoogleFemale;
+
+  return allSpanishVoices[0] ?? voices[0];
+}
+
+function playTone(
+  ctx: AudioContext,
+  {
+    freq,
+    duration,
+    gainPeak,
+    type = "sine",
+  }: {
+    freq: number;
+    duration: number;
+    gainPeak: number;
+    type?: OscillatorType;
+  },
+) {
+  const now = ctx.currentTime;
+  const osc = ctx.createOscillator();
+  const gain = ctx.createGain();
+
+  osc.type = type;
+  osc.frequency.setValueAtTime(freq, now);
+
+  gain.gain.setValueAtTime(0.0001, now);
+  gain.gain.exponentialRampToValueAtTime(gainPeak, now + 0.02);
+  gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+
+  osc.connect(gain);
+  gain.connect(ctx.destination);
+
+  osc.start(now);
+  osc.stop(now + duration + 0.02);
+}
+
+function playSecondPulse(ctx: AudioContext) {
+  playTone(ctx, { freq: 320, duration: 0.08, gainPeak: 0.025, type: "sine" });
+}
+
+function playPhaseChime(ctx: AudioContext, isDone = false) {
+  if (isDone) {
+    playTone(ctx, { freq: 528, duration: 0.55, gainPeak: 0.06, type: "sine" });
+    return;
+  }
+  playTone(ctx, { freq: 440, duration: 0.25, gainPeak: 0.045, type: "sine" });
+}
+
 export function RespirarScreen({
   onCycleComplete,
 }: {
@@ -85,8 +164,8 @@ function GuidedSession({
   onCycleComplete: (cycles: number) => void;
 }) {
   const [running, setRunning] = useState(false);
-  // Bundled into one object and updated atomically so a phase transition
-  // can never leave phaseIdx/secondsLeft/cycle out of sync with each other.
+  const [voiceEnabled, setVoiceEnabled] = useState(true);
+  const [timerSoundEnabled, setTimerSoundEnabled] = useState(true);
   const [session, setSession] = useState({
     phaseIdx: 0,
     secondsLeft: technique.phases[0].seconds,
@@ -94,24 +173,150 @@ function GuidedSession({
   });
   const [done, setDone] = useState(false);
   const [scale, setScale] = useState(1);
+  const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
+  const [selectedVoiceURI, setSelectedVoiceURI] = useState<string>("");
+
   const reportedRef = useRef(false);
+  const lastSpokenKeyRef = useRef<string>("");
+  const lastPulseKeyRef = useRef<string>("");
+  const audioCtxRef = useRef<AudioContext | null>(null);
 
   const phase = technique.phases[session.phaseIdx];
 
+  const ensureAudioContext = (): AudioContext | null => {
+    if (typeof window === "undefined") return null;
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext?: typeof AudioContext })
+        .webkitAudioContext;
+    if (!AudioCtx) return null;
+
+    if (!audioCtxRef.current) {
+      audioCtxRef.current = new AudioCtx();
+    }
+    if (audioCtxRef.current.state === "suspended") {
+      void audioCtxRef.current.resume();
+    }
+    return audioCtxRef.current;
+  };
+
   useEffect(() => {
-    // Intentional: the breathing circle's target scale is driven by the
-    // current phase ("Inhalá" grows it, "Exhalá" shrinks it, "Sostené"
-    // holds whatever it last was) — there's no way to derive that from
-    // props alone without remembering the previous target.
+    if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
+
+    const savedURI = window.localStorage.getItem(STORAGE_VOICE_KEY) || "";
+
+    const loadVoices = () => {
+      const available = window.speechSynthesis.getVoices();
+      if (!available.length) return;
+      setVoices(available);
+      setSelectedVoiceURI((prev) => {
+        if (prev && available.some((v) => v.voiceURI === prev)) return prev;
+        if (savedURI && available.some((v) => v.voiceURI === savedURI)) {
+          return savedURI;
+        }
+        return pickPreferredVoice(available)?.voiceURI ?? "";
+      });
+    };
+
+    loadVoices();
+    window.speechSynthesis.addEventListener("voiceschanged", loadVoices);
+
+    return () => {
+      window.speechSynthesis.removeEventListener("voiceschanged", loadVoices);
+      window.speechSynthesis.cancel();
+      if (audioCtxRef.current && audioCtxRef.current.state !== "closed") {
+        void audioCtxRef.current.close();
+        audioCtxRef.current = null;
+      }
+    };
+  }, []);
+
+  const speakCue = (text: string, cueKey: string) => {
+    if (!voiceEnabled) return;
+    if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
+    if (lastSpokenKeyRef.current === cueKey) return;
+
+    lastSpokenKeyRef.current = cueKey;
+
+    const synth = window.speechSynthesis;
+    synth.cancel();
+
+    const availableVoices = voices.length ? voices : synth.getVoices();
+    const chosenVoice =
+      availableVoices.find((v) => v.voiceURI === selectedVoiceURI) ??
+      pickPreferredVoice(availableVoices);
+
+    const utterance = new SpeechSynthesisUtterance(text);
+    utterance.lang = chosenVoice?.lang || "es-US";
+    if (chosenVoice) {
+      utterance.voice = chosenVoice;
+    }
+    utterance.rate = DEFAULT_RATE;
+    utterance.pitch = 1;
+
+    synth.speak(utterance);
+  };
+
+  useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setScale((prev) => scaleFor(phase.label, prev));
   }, [phase.label]);
 
-  // Ticks the clock once a second. Deps are only [running, done] — NOT
-  // phaseIdx/cycle — so this interval is created once per run and never
-  // torn down and rebuilt mid-phase (that rebuild-per-phase was the bug:
-  // in dev, Strict Mode's double-invoke could race two intervals against
-  // each other and skip a phase index out of bounds).
+  // Lee la fase y toca campanita suave al iniciar o cambiar de fase
+  useEffect(() => {
+    if (!running || done) return;
+    const phaseKey = `cycle-${session.cycle}-phase-${session.phaseIdx}-${phase.label}`;
+
+    if (timerSoundEnabled && lastPulseKeyRef.current !== `chime-${phaseKey}`) {
+      lastPulseKeyRef.current = `chime-${phaseKey}`;
+      const ctx = ensureAudioContext();
+      if (ctx) playPhaseChime(ctx, false);
+    }
+
+    speakCue(phase.label, phaseKey);
+  }, [
+    running,
+    done,
+    session.cycle,
+    session.phaseIdx,
+    phase.label,
+    voiceEnabled,
+    timerSoundEnabled,
+    selectedVoiceURI,
+  ]);
+
+  // Pulso suave en cada segundo restante del cronómetro
+  useEffect(() => {
+    if (!running || done || !timerSoundEnabled) return;
+    if (session.secondsLeft <= 0) return;
+
+    const tickKey = `tick-${session.cycle}-${session.phaseIdx}-${session.secondsLeft}`;
+    if (lastPulseKeyRef.current === tickKey) return;
+    lastPulseKeyRef.current = tickKey;
+
+    const ctx = ensureAudioContext();
+    if (ctx) playSecondPulse(ctx);
+  }, [
+    running,
+    done,
+    timerSoundEnabled,
+    session.cycle,
+    session.phaseIdx,
+    session.secondsLeft,
+  ]);
+
+  // Sonido y voz de cierre al completar la sesión
+  useEffect(() => {
+    if (!done) return;
+
+    if (timerSoundEnabled) {
+      const ctx = ensureAudioContext();
+      if (ctx) playPhaseChime(ctx, true);
+    }
+
+    speakCue("Listo, terminaste.", "session-done");
+  }, [done, voiceEnabled, timerSoundEnabled, selectedVoiceURI]);
+
   useEffect(() => {
     if (!running || done) return;
     const id = setInterval(() => {
@@ -124,18 +329,12 @@ function GuidedSession({
     return () => clearInterval(id);
   }, [running, done]);
 
-  // Reacts once secondsLeft reaches 0: advances to the next phase, the
-  // next cycle, or finishes. Driven by state (not the timer), so it can
-  // only ever fire one transition per tick.
   useEffect(() => {
     if (!running || done || session.secondsLeft > 0) return;
 
     const isLastPhase = session.phaseIdx === technique.phases.length - 1;
 
-    /* eslint-disable react-hooks/set-state-in-effect --
-       Intentional: this effect's whole job is to react to secondsLeft
-       hitting 0 and advance the guided session — there's no external
-       system to subscribe to instead. */
+    /* eslint-disable react-hooks/set-state-in-effect */
     if (isLastPhase && session.cycle >= technique.defaultCycles) {
       setDone(true);
       setRunning(false);
@@ -165,12 +364,23 @@ function GuidedSession({
   }, [done, onCycleComplete, technique.defaultCycles]);
 
   function start() {
+    ensureAudioContext();
     setRunning(true);
   }
+
   function pause() {
     setRunning(false);
+    if (typeof window !== "undefined" && "speechSynthesis" in window) {
+      window.speechSynthesis.cancel();
+    }
   }
+
   function restart() {
+    if (typeof window !== "undefined" && "speechSynthesis" in window) {
+      window.speechSynthesis.cancel();
+    }
+    lastSpokenKeyRef.current = "";
+    lastPulseKeyRef.current = "";
     setDone(false);
     setRunning(false);
     setSession({
@@ -182,15 +392,55 @@ function GuidedSession({
     reportedRef.current = false;
   }
 
+  function toggleVoice() {
+    setVoiceEnabled((prev) => {
+      const next = !prev;
+      if (!next && typeof window !== "undefined" && "speechSynthesis" in window) {
+        window.speechSynthesis.cancel();
+      }
+      return next;
+    });
+  }
+
+  function toggleTimerSound() {
+    setTimerSoundEnabled((prev) => {
+      const next = !prev;
+      if (next) ensureAudioContext();
+      return next;
+    });
+  }
+
   return (
     <div className="flex flex-1 flex-col px-6 pb-8 pt-10">
-      <button
-        onClick={onBack}
-        className="-ml-2 flex w-fit items-center gap-1 rounded-full px-2 py-1 font-sans text-[13px] text-ink-soft"
-      >
-        <IconChevronLeft className="h-4 w-4" />
-        Técnicas
-      </button>
+      <div className="flex items-center justify-between gap-2">
+        <button
+          onClick={onBack}
+          className="-ml-2 flex w-fit items-center gap-1 rounded-full px-2 py-1 font-sans text-[13px] text-ink-soft"
+        >
+          <IconChevronLeft className="h-4 w-4" />
+          Técnicas
+        </button>
+
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={toggleTimerSound}
+            aria-pressed={timerSoundEnabled}
+            className="rounded-full border border-line bg-surface-alt px-3 py-1 font-sans text-[12px] text-ink-soft transition-colors hover:text-ink"
+          >
+            {timerSoundEnabled ? "Pulso activo" : "Sin pulso"}
+          </button>
+
+          <button
+            type="button"
+            onClick={toggleVoice}
+            aria-pressed={voiceEnabled}
+            className="rounded-full border border-line bg-surface-alt px-3 py-1 font-sans text-[12px] text-ink-soft transition-colors hover:text-ink"
+          >
+            {voiceEnabled ? "Voz activa" : "Voz silenciada"}
+          </button>
+        </div>
+      </div>
 
       <h1 className="mt-3 font-display text-[24px] text-ink">
         {technique.name}

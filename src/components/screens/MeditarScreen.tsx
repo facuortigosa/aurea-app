@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { motion } from "framer-motion";
-import { meditationDurations } from "@/lib/content";
+import { meditationDurations, guidedAudio } from "@/lib/content";
 import { IconPause, IconPlay, IconReset, IconSparkle } from "../icons";
 
 const RADIUS = 108;
@@ -19,6 +19,17 @@ export function MeditarScreen({
   const [remaining, setRemaining] = useState(duration * 60);
   const [phase, setPhase] = useState<Phase>("setup");
   const total = duration * 60;
+  const [mode, setMode] = useState<"timer" | "audio">("timer");
+  const [audioTime, setAudioTime] = useState(0);
+  const [audioTotal, setAudioTotal] = useState(guidedAudio.seconds);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const displayRemaining =
+    mode === "audio"
+      ? Math.max(0, Math.ceil(audioTotal - audioTime))
+      : remaining;
+  const displayTotal = mode === "audio" ? audioTotal : total;
+  const progress = 1 - displayRemaining / displayTotal;
+
   const tickRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   useEffect(() => {
@@ -55,18 +66,36 @@ export function MeditarScreen({
   }
 
   function toggle() {
+    if (mode === "audio") {
+      const el = audioRef.current;
+      if (!el) return;
+      if (phase === "running") {
+        el.pause();
+        setPhase("paused");
+      } else {
+        el.play();
+        setPhase("running");
+      }
+      return;
+    }
     if (phase === "setup" || phase === "paused") setPhase("running");
     else if (phase === "running") setPhase("paused");
   }
 
   function reset() {
+    if (mode === "audio") {
+      audioRef.current?.pause();
+      if (audioRef.current) audioRef.current.currentTime = 0;
+      setAudioTime(0);
+      setPhase("setup");
+      return;
+    }
     setPhase("setup");
     setRemaining(duration * 60);
   }
 
-  const progress = 1 - remaining / total;
-  const mm = String(Math.floor(remaining / 60)).padStart(2, "0");
-  const ss = String(remaining % 60).padStart(2, "0");
+  const mm = String(Math.floor(displayRemaining / 60)).padStart(2, "0");
+  const ss = String(displayRemaining % 60).padStart(2, "0");
 
   return (
     <div className="flex flex-1 flex-col px-6 pb-8 pt-10">
@@ -75,18 +104,33 @@ export function MeditarScreen({
           Meditar
         </p>
         <h1 className="mt-1 font-display text-[26px] text-ink">
-          Encontrá tu quietud
+          Escucha la meditación guiada o usa el temporizador para meditar en silencio.
         </h1>
       </header>
+
+      <audio
+        ref={audioRef}
+        src={guidedAudio.src}
+        onLoadedMetadata={(e) => setAudioTotal(e.currentTarget.duration)}
+        onTimeUpdate={(e) => setAudioTime(e.currentTarget.currentTime)}
+        onEnded={() => {
+          setPhase("done");
+          onComplete(Math.round(audioTotal / 60));
+        }}
+        className="hidden"
+      />
 
       <div className="mt-4 flex flex-wrap gap-2">
         {meditationDurations.map((d) => (
           <button
             key={d}
-            onClick={() => selectDuration(d)}
+            onClick={() => {
+              setMode("timer");
+              selectDuration(d);
+            }}
             disabled={phase === "running"}
             className={`rounded-full border px-4 py-1.5 font-sans text-[13px] transition-colors ${
-              duration === d
+              mode === "timer" && duration === d
                 ? "border-gold-deep bg-gold text-surface"
                 : "border-line bg-surface-alt text-ink-soft"
             } disabled:opacity-50`}
@@ -94,19 +138,35 @@ export function MeditarScreen({
             {d} min
           </button>
         ))}
+
+        <button
+          onClick={() => {
+            setMode("audio");
+            setPhase("setup");
+          }}
+          disabled={phase === "running"}
+          className={`rounded-full border px-4 py-1.5 font-sans text-[13px] transition-colors ${
+            mode === "audio"
+              ? "border-gold-deep bg-gold text-surface"
+              : "border-line bg-surface-alt text-ink-soft"
+          } disabled:opacity-50`}
+        >
+          Guiada
+        </button>
       </div>
 
       <div className="relative mt-10 flex flex-1 flex-col items-center justify-center">
         <motion.div
           animate={
-            phase === "running"
-              ? { scale: [1, 1.035, 1] }
-              : { scale: 1 }
+            phase === "running" ? { scale: [1, 1.035, 1] } : { scale: 1 }
           }
           transition={{ duration: 4.2, repeat: Infinity, ease: "easeInOut" }}
           className="relative flex h-[260px] w-[260px] items-center justify-center"
         >
-          <svg viewBox="0 0 240 240" className="absolute inset-0 h-full w-full -rotate-90">
+          <svg
+            viewBox="0 0 240 240"
+            className="absolute inset-0 h-full w-full -rotate-90"
+          >
             <circle
               cx="120"
               cy="120"
@@ -140,7 +200,7 @@ export function MeditarScreen({
                 {mm}:{ss}
               </span>
               <span className="mt-1 font-sans text-[12px] uppercase tracking-wide text-ink-soft">
-                {phase === "paused" ? "en pausa" : "feature."}
+                {phase === "paused" ? "en pausa" : "conectá"}
               </span>
             </div>
           )}

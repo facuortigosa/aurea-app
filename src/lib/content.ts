@@ -91,15 +91,27 @@ export interface BreathTechnique {
 
 export const breathTechniques: BreathTechnique[] = [
   {
+    id: "calma-simple",
+    name: "Calma simple",
+    subtitle: "Alivio rápido para la ansiedad",
+    description:
+      "Una exhalación más larga que la inhalación le avisa al cuerpo que puede relajarse. Ideal para momentos de tensión.",
+    phases: [
+      { label: "Inhalo", seconds: 4 },
+      { label: "Exhalo", seconds: 6 },
+    ],
+    defaultCycles: 6,
+  },  
+  {
     id: "4-7-8",
     name: "4 – 7 – 8",
     subtitle: "Calma profunda antes de dormir",
     description:
       "Inhalá 4 segundos, sostené 7 y exhalá lento durante 8. Una de las técnicas más efectivas para conciliar el sueño.",
     phases: [
-      { label: "Inhalá", seconds: 4 },
+      { label: "Inhalo", seconds: 4 },
       { label: "Sostené", seconds: 7 },
-      { label: "Exhalá", seconds: 8 },
+      { label: "Exhalo", seconds: 8 },
     ],
     defaultCycles: 4,
   },
@@ -110,25 +122,20 @@ export const breathTechniques: BreathTechnique[] = [
     description:
       "Cuatro tiempos iguales: inhalá, sostené, exhalá y sostené. La usan desde meditadores hasta equipos de alto rendimiento.",
     phases: [
-      { label: "Inhalá", seconds: 4 },
+      { label: "Inhalo", seconds: 4 },
       { label: "Sostené", seconds: 4 },
-      { label: "Exhalá", seconds: 4 },
-      { label: "Sostené", seconds: 4 },
+      { label: "Exhalo", seconds: 4 },
+      { label: "Relajá", seconds: 4 },
     ],
     defaultCycles: 5,
   },
-  {
-    id: "calma-simple",
-    name: "Calma simple",
-    subtitle: "Alivio rápido para la ansiedad",
-    description:
-      "Una exhalación más larga que la inhalación le avisa al cuerpo que puede relajarse. Ideal para momentos de tensión.",
-    phases: [
-      { label: "Inhalá", seconds: 4 },
-      { label: "Exhalá", seconds: 6 },
-    ],
-    defaultCycles: 6,
-  },
 ];
 
-export const meditationDurations = [3, 5, 10, 15, 20];
+export const meditationDurations = [3, 5, 10];
+
+export const guidedAudio = {
+  id: "escaneo-corporal",
+  title: "Escaneo corporal",
+  src: "/audio/meditacion-escaneo-corporal.mp3",
+  seconds: 8 * 60 + 30, 
+};
