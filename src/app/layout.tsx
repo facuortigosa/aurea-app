@@ -2,9 +2,9 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Aurea — Meditación",
+  title: "Aurea — App de meditación y respiración guiada.",
   description:
-    "Aurea: meditación con temporizador, respiración guiada y mantras para la calma y la abundancia.",
+    "Aurea: meditación con audio y respiración guiada, mantras para la calma y la abundancia.",
 };
 
 export const viewport: Viewport = {
